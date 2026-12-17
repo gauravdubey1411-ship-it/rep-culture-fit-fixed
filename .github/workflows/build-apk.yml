@@ -1,5 +1,6 @@
 
 
+
 name: REP CULTURE APK Build
 
 on:
@@ -10,12 +11,31 @@ on:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build REP CULTURE APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Find Project Folder
+        id: project
+        run: |
+          echo "Repository files:"
+          ls -la
+
+          PROJECT_DIR=$(find . -type f -name package.json \
+            -not -path '*/node_modules/*' \
+            -not -path '*/android/*' \
+            -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: package.json not found!"
+            exit 1
+          fi
+
+          echo "Project found: $PROJECT_DIR"
+          echo "dir=$PROJECT_DIR" >> $GITHUB_OUTPUT
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -29,24 +49,26 @@ jobs:
           java-version: 17
 
       - name: Install Dependencies
+        working-directory: ${{ steps.project.outputs.dir }}
         run: npm install
 
       - name: Build React App
+        working-directory: ${{ steps.project.outputs.dir }}
         run: npm run build
 
-      - name: Setup Capacitor
+      - name: Sync Capacitor
+        working-directory: ${{ steps.project.outputs.dir }}
         run: npx cap sync android
 
-      - name: Give Gradle Permission
-        run: chmod +x android/gradlew
-
-      - name: Build APK
-        working-directory: android
-        run: ./gradlew assembleDebug
+      - name: Build Android APK
+        working-directory: ${{ steps.project.outputs.dir }}/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: REP-CULTURE-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.project.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
